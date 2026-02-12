@@ -2,7 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { UpdateUserDto } from './dto/update-user.dto';
-import { User, UserDocument } from '../auth/entities/auth.entity';
+import { User, UserDocument } from '../user/entities/user.entity';
 
 @Injectable()
 export class UserService {
@@ -16,7 +16,7 @@ export class UserService {
   }
 
   async findOne(id: string) {
-    const user = await this.userModel.findById(id).select('-password').exec();
+    const user = await this.userModel.findById(id).exec();
     if (!user) {
       throw new NotFoundException('User not found');
     }
@@ -24,8 +24,10 @@ export class UserService {
   }
 
   async findByEmail(email: string) {
-    return await this.userModel.findOne({ email }).select('-password').exec();
+    return this.userModel
+      .findOne({ email });
   }
+
 
   async findByWallet(walletAddress: string) {
     return await this.userModel.findOne({ walletAddress }).exec();
@@ -55,12 +57,11 @@ export class UserService {
     return await this.userModel.create(userData);
   }
 
-  async upsertWalletNonce(walletAddress: string, nonce: string) {
+  async upsertUser(walletAddress: string) {
     let user = await this.userModel.findOne({ walletAddress }).exec();
     if (!user) {
-      user = await this.userModel.create({ walletAddress, nonce, nonceIssuedAt: new Date() } as any);
+      user = await this.userModel.create({ walletAddress });
     } else {
-      user.nonce = nonce;
       user.nonceIssuedAt = new Date();
       await user.save();
     }

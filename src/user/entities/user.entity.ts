@@ -8,7 +8,7 @@ export class User {
     @Prop({ unique: true, sparse: true })
     email?: string;
 
-    @Prop({ select: false })
+    @Prop()
     password?: string;
 
     @Prop({ unique: true, sparse: true, index: true })

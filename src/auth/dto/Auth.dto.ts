@@ -1,4 +1,4 @@
-import { IsString, IsNotEmpty, IsEthereumAddress } from 'class-validator';
+import { IsString, IsNotEmpty, IsEthereumAddress, IsEmail } from 'class-validator';
 
 export class GetNonceDto {
     @IsEthereumAddress()
@@ -14,6 +14,16 @@ export class VerifySignatureDto {
     @IsString()
     @IsNotEmpty()
     signature: string;
+}
+
+export class SignInEmailDto {
+    @IsEmail()
+    @IsNotEmpty()
+    email: string;
+
+    @IsString()
+    @IsNotEmpty()
+    password: string;
 }
 
 export class AuthResponseDto {

@@ -1,23 +1,36 @@
 import {
   Injectable,
   ConflictException,
-  NotFoundException,
-  UnauthorizedException
+  UnauthorizedException,
+  ForbiddenException,
+  Body
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
-import { User } from './entities/auth.entity';
+import { User } from '../user/entities/user.entity';
 import { SignupDto } from './dto/signup.dto';
+import { GetNonceDto } from './dto/Auth.dto'
 import { randomBytes } from 'crypto';
 import { JwtService } from '@nestjs/jwt';
 import { verifyMessage } from 'ethers';
 import { UserService } from '../user/user.service';
+import {
+  WalletChallenge,
+  WalletChallengeDocument,
+} from './entities/challenge.entity';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
 
 
 @Injectable()
 export class AuthService {
+  private readonly NONCE_EXPIRATION_MINUTES = 1;
+
   constructor(
     private readonly userService: UserService,
     private readonly jwtService: JwtService,
+    @InjectModel(WalletChallenge.name)
+    private readonly walletChallengeModel: Model<WalletChallengeDocument>,
+
   ) { }
 
   async create(signUpDto: SignupDto) {
@@ -50,59 +63,10 @@ export class AuthService {
 
     // Wallet-based signup with signature verification
     if (walletAddress && !email) {
-      const walletExists = await this.userService.findByWallet(walletAddress);
-      if (walletExists) {
-        throw new ConflictException('Wallet already exists');
-      }
-
-      if (!signature) {
-        throw new UnauthorizedException('Signature required for wallet signup');
-      }
-
-      // Verify the signature
-      const user = await this.userService.findByWallet(walletAddress);
-      if (!user || !user.nonce || !user.nonceIssuedAt) {
-        throw new UnauthorizedException('Invalid signup attempt. Request nonce first.');
-      }
-
-      const MAX_AGE_MS = 5 * 60 * 1000;
-      const now = Date.now();
-      const issuedAt = user.nonceIssuedAt.getTime();
-
-      if (now - issuedAt > MAX_AGE_MS) {
-        throw new UnauthorizedException('Nonce expired');
-      }
-
-      const message = `
-      Sign up to MyApp
-      Wallet: ${walletAddress}
-      Nonce: ${user.nonce}
-      Issued At: ${user.nonceIssuedAt.toISOString()}
-      `;
-
-      const recovered = verifyMessage(message, signature);
-
-      if (recovered.toLowerCase() !== walletAddress.toLowerCase()) {
-        throw new UnauthorizedException('Invalid signature');
-      }
-
-      // Update user with verified status
-      const newNonce = this.generateNonce();
-      await this.userService.update(user._id, { nonce: newNonce, nonceIssuedAt: new Date() } as any);
-
-      return {
-        id: user._id,
-        walletAddress: user.walletAddress,
-        message: 'Wallet signup successful',
-      };
+      throw new ForbiddenException("Forbidden");
     }
 
     throw new UnauthorizedException('Either email or wallet address must be provided');
-  }
-
-  async updateNonce(address: string) {
-    const nonce = this.generateNonce();
-    return this.userService.upsertWalletNonce(address, nonce);
   }
 
   async findAll() {
@@ -118,65 +82,58 @@ export class AuthService {
   }
 
 
+  async requestNonce(requestNonce: GetNonceDto) {
+    const nonceHash = randomBytes(32).toString('hex');
 
-  private generateNonce(): string {
-    return randomBytes(32).toString('hex');
-  }
+    const walletAddress = requestNonce.address;
 
+    const issuedAt = new Date();
+    const expiresAt = new Date(
+      issuedAt.getTime() + this.NONCE_EXPIRATION_MINUTES * 60 * 1000,
+    );
 
-  async getNonce(address: string) {
+    const user = await this.walletChallengeModel.findOne({ walletAddress })
 
-    if (address) {
-      const walletExists = await this.userService.findByWallet(address);
-      if (walletExists) {
-        throw new ConflictException('Wallet already exists');
-      }
+    if (user) {
+      throw new ConflictException("Nonce Already Exist");
     }
 
-    const nonce = await this.generateNonce();
-    return nonce;
+    await this.walletChallengeModel.create({
+      walletAddress,
+      nonceHash,
+      expiresAt
+    });
 
-
-  }
-
-  async requestNonce(walletAddress: string) {
-    const nonce = this.generateNonce();
-    await this.userService.upsertWalletNonce(walletAddress, nonce);
-    return { nonce };
+    return { nonceHash, issuedAt, expiresAt };
   }
 
   async signInWithWallet(
     walletAddress: string,
     signature: string,
   ) {
-    const user = await this.userService.findByWallet(walletAddress);
-    if (!user || !user.nonce || !user.nonceIssuedAt) {
+    const user = await this.walletChallengeModel.findOne({ walletAddress });
+    if (!user || !user.nonceHash) {
       throw new UnauthorizedException('Invalid login attempt');
     }
 
-    const MAX_AGE_MS = 5 * 60 * 1000;
     const now = Date.now();
-    const issuedAt = user.nonceIssuedAt.getTime();
+    const expiresAt = user.expiresAt.getTime();
 
-    if (now - issuedAt > MAX_AGE_MS) {
+    if (expiresAt <= now) {
       throw new UnauthorizedException('Nonce expired');
     }
-
-    const message = `
-      Sign in to MyApp
-      Wallet: ${walletAddress}
-      Nonce: ${user.nonce}
-      Issued At: ${user.nonceIssuedAt.toISOString()}
-      `;
+    const message = `Sign in to MyApp
+Wallet: ${walletAddress}
+Nonce: ${user.nonceHash}`;
 
     const recovered = verifyMessage(message, signature);
 
     if (recovered.toLowerCase() !== walletAddress.toLowerCase()) {
+
       throw new UnauthorizedException('Invalid signature');
     }
+    await this.userService.upsertUser(walletAddress);
 
-    const newNonce = randomBytes(16).toString('hex');
-    await this.userService.update(user._id, { nonce: newNonce, nonceIssuedAt: new Date() } as any);
 
     const token = this.jwtService.sign({
       sub: user._id,
@@ -185,5 +142,43 @@ export class AuthService {
 
     return { token };
   }
+
+  async signInViaEmail(email: string, password: string) {
+
+    const user = await this.userService.findByEmail(email);
+
+    if (!user) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    if (!user.password) {
+      throw new UnauthorizedException('Invalid login method');
+    }
+
+    const isPasswordValid = await bcrypt.compare(
+      password,
+      user.password,
+    );
+
+    if (!isPasswordValid) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    const payload = {
+      sub: user._id,
+      email: user.email,
+    };
+
+    const accessToken = await this.jwtService.signAsync(payload);
+
+    return {
+      accessToken,
+      user: {
+        id: user._id,
+        email: user.email,
+      },
+    };
+  }
+
 
 }
