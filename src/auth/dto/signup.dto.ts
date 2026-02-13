@@ -1,20 +1,17 @@
-import { IsEmail, IsString, ValidateIf, Matches, IsOptional } from 'class-validator';
+import { IsEmail, IsString, ValidateIf, Matches, IsOptional, IsNotEmpty, IsEthereumAddress } from 'class-validator';
 
 export class SignupDto {
     @ValidateIf(o => !o.walletAddress || o.email)
     @IsEmail()
     email?: string;
 
-    @ValidateIf(o => o.email)
     @IsString()
+    @IsNotEmpty()
     password?: string;
 
     @ValidateIf(o => !o.email || o.walletAddress)
-    @IsString()
-    @Matches(/^0x[a-fA-F0-9]{40}$/, { message: 'Invalid wallet address' })
+    @IsNotEmpty()
+    @IsEthereumAddress()
     walletAddress?: string;
 
-    @ValidateIf(o => o.walletAddress)
-    @IsString()
-    signature?: string;
 }

@@ -1,4 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { Role } from 'src/common/enums/roles.enum';
 import { Document } from 'mongoose';
 
 export type UserDocument = User & Document;
@@ -16,6 +17,13 @@ export class User {
 
     @Prop()
     nonce: string;
+
+    @Prop({
+        type: String,
+        enum: Role,
+        default: Role.User
+    })
+    role: Role;
 
     @Prop({ default: Date.now })
     createdAt: Date;

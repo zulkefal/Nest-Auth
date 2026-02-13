@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { User, UserDocument } from '../user/entities/user.entity';
+import { Role } from 'src/common/enums/roles.enum';
 
 @Injectable()
 export class UserService {

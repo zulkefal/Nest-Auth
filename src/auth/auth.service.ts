@@ -2,8 +2,7 @@ import {
   Injectable,
   ConflictException,
   UnauthorizedException,
-  ForbiddenException,
-  Body
+  ForbiddenException
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { User } from '../user/entities/user.entity';
@@ -34,7 +33,7 @@ export class AuthService {
   ) { }
 
   async create(signUpDto: SignupDto) {
-    const { email, password, walletAddress, signature } = signUpDto;
+    const { email, password, walletAddress } = signUpDto;
 
     const userData: Partial<User> = {};
 
@@ -138,6 +137,7 @@ Nonce: ${user.nonceHash}`;
     const token = this.jwtService.sign({
       sub: user._id,
       walletAddress,
+      role: user.role
     });
 
     return { token };
@@ -167,6 +167,7 @@ Nonce: ${user.nonceHash}`;
     const payload = {
       sub: user._id,
       email: user.email,
+      role: user.role
     };
 
     const accessToken = await this.jwtService.signAsync(payload);
@@ -176,6 +177,7 @@ Nonce: ${user.nonceHash}`;
       user: {
         id: user._id,
         email: user.email,
+        role: user.role
       },
     };
   }

@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document } from 'mongoose';
+import { Role } from 'src/common/enums/roles.enum';
 
 export type WalletChallengeDocument = WalletChallenge & Document;
 
@@ -21,6 +22,15 @@ export class WalletChallenge {
         required: true,
     })
     nonceHash: string;
+
+
+    @Prop({
+        type: String,
+        enum: Role,
+        default: Role.User
+    })
+    role: Role;
+
 
     @Prop({
         required: true,

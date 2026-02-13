@@ -8,7 +8,7 @@ const wallet = new ethers.Wallet(privateKey);
 
 // These MUST come from your backend (request-nonce API)
 const walletAddress = "0x173Ede216e7310565C1461e64B2468594c57e6bD";
-const nonce = "7be712dc3be84c62361e270faaff26e9ccc1628b8cf0ea2006812687439f8f3f";
+const nonce = "9508b6493ca9fc44a5205127b81fa6c1f9c44b5392d9b58766bc242c33cbdb20";
 
 async function sign() {
     // IMPORTANT: message must EXACTLY match backend
@@ -19,7 +19,6 @@ Nonce: ${nonce}`;
     console.log("MESSAGE_BEING_SIGNED:", JSON.stringify(message));
 
     const signature = await wallet.signMessage(message);
-
     console.log("Signature:", signature);
 }
 
